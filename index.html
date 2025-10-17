@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shot Sorter - Prompt Engineering Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            touch-action: none; /* Prevents scrolling on touch devices during drag */
+            padding-bottom: 50px; /* Add padding to prevent footer from overlapping content */
+        }
+        .bucket {
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+        .bucket.drag-over {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            border-color: #3b82f6;
+        }
+        #task-card {
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        #task-card:active {
+            cursor: grabbing;
+            transform: scale(1.05);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        .feedback-modal {
+            display: none;
+        }
+        .feedback-modal.show {
+            display: flex;
+        }
+        .progress-bar-fill {
+            transition: width 0.5s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 flex items-center justify-center min-h-screen p-4">
+
+    <div id="game-container" class="w-full max-w-5xl mx-auto">
+
+        <!-- Header -->
+        <header class="text-center mb-6">
+            <h1 class="text-3xl md:text-4xl font-bold text-slate-700">Shot Sorter</h1>
+            <p class="text-slate-500 mt-1">Drag the task to the correct prompting technique!</p>
+        </header>
+
+        <!-- Start Screen / Introduction -->
+        <div id="start-screen" class="bg-white p-8 rounded-xl shadow-lg text-left">
+            <h2 class="text-2xl font-semibold mb-4 text-center">Reinforce Your Learning!</h2>
+            <p class="mb-4 text-slate-600">Now that you've read the LinkedIn post on Zero-, One-, and Few-Shot prompting, it's time to put your knowledge to the test. This game is designed to help you consolidate what you've learned through rapid retrieval practice—a proven way to strengthen memory.</p>
+            <div class="bg-slate-50 p-4 rounded-lg mb-6">
+                <h3 class="font-semibold text-lg mb-2">How to Play:</h3>
+                <ul class="list-disc list-inside space-y-2 text-slate-700">
+                    <li>A series of AI task descriptions will appear in the middle of the screen.</li>
+                    <li>Your mission is to <strong class="text-blue-600">drag and drop each task</strong> into the correct bucket: "Zero-Shot," "One-Shot," or "Few-Shot."</li>
+                    <li>You have <strong class="text-red-500">60 seconds</strong> to categorize as many tasks as you can.</li>
+                    <li>If you get one wrong, don't worry! We'll explain the correct answer and bring the task back later for more practice.</li>
+                </ul>
+            </div>
+            <div class="text-center">
+                <button id="start-button" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-lg text-lg transition-transform transform hover:scale-105">
+                    Start Game
+                </button>
+            </div>
+             <p class="text-center text-xs text-slate-400 mt-8">
+                Designed by <a href="https://www.linkedin.com/in/anmoal-singh-thethi/" target="_blank" rel="noopener noreferrer" class="hover:underline text-blue-500">Anmoal Thethi</a>
+            </p>
+        </div>
+        
+        <!-- Main Game UI (hidden initially) -->
+        <main id="main-game" class="hidden">
+            <!-- Stats Bar -->
+            <div class="flex flex-col md:flex-row justify-between items-center mb-6 bg-white p-4 rounded-xl shadow-md">
+                <div class="w-full md:w-auto flex justify-between items-center mb-4 md:mb-0">
+                     <div class="text-lg font-semibold">Time Left: <span id="timer" class="text-red-500 font-bold">60</span>s</div>
+                     <div class="text-lg font-semibold md:ml-8">Score: <span id="score" class="text-green-500 font-bold">0</span></div>
+                </div>
+                <div class="w-full md:w-1/2">
+                    <p class="text-sm text-center font-medium mb-1">Accuracy</p>
+                    <div class="w-full bg-slate-200 rounded-full h-4 overflow-hidden">
+                        <div id="progress-bar" class="bg-green-500 h-4 rounded-full progress-bar-fill" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Task Card -->
+            <div id="task-container" class="mb-8 h-32 flex items-center justify-center">
+                 <div id="task-card" draggable="true" class="bg-white p-4 text-center rounded-xl shadow-lg border-2 border-slate-200 w-full max-w-2xl">
+                    <p id="task-text" class="text-lg font-medium">Drag me to a bucket below!</p>
+                </div>
+            </div>
+
+            <!-- Buckets -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div id="zero" class="bucket bg-white p-6 rounded-xl shadow-lg text-center border-4 border-dashed border-slate-300" data-category="zero">
+                    <h2 class="text-xl font-bold mb-2 text-indigo-600">Zero-Shot</h2>
+                    <p class="text-sm text-slate-500">Direct instruction, no examples needed. Good for simple, common tasks.</p>
+                </div>
+                <div id="one" class="bucket bg-white p-6 rounded-xl shadow-lg text-center border-4 border-dashed border-slate-300" data-category="one">
+                    <h2 class="text-xl font-bold mb-2 text-teal-600">One-Shot</h2>
+                    <p class="text-sm text-slate-500">One example provided. Best for simple tasks needing a specific format.</p>
+                </div>
+                <div id="few" class="bucket bg-white p-6 rounded-xl shadow-lg text-center border-4 border-dashed border-slate-300" data-category="few">
+                    <h2 class="text-xl font-bold mb-2 text-amber-600">Few-Shot</h2>
+                    <p class="text-sm text-slate-500">Multiple examples. Used for complex tasks requiring pattern or style learning.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <footer class="fixed bottom-0 left-0 right-0 p-3 text-center text-xs text-slate-500 bg-slate-100/80 backdrop-blur-sm z-40">
+        Designed by <a href="https://www.linkedin.com/in/anmoal-singh-thethi/" target="_blank" rel="noopener noreferrer" class="hover:underline text-blue-600 font-semibold">Anmoal Thethi</a>
+    </footer>
+
+    <!-- Feedback Modal -->
+    <div id="feedback-modal" class="feedback-modal fixed inset-0 bg-black bg-opacity-60 items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl shadow-2xl p-8 max-w-lg w-full text-center">
+            <h3 id="feedback-title" class="text-2xl font-bold mb-4">Not Quite!</h3>
+            <p id="feedback-text" class="text-slate-600 mb-6">This is why that was the wrong choice...</p>
+            <button id="feedback-close" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-6 rounded-lg">Continue</button>
+        </div>
+    </div>
+    
+    <!-- Game Over Modal -->
+    <div id="game-over-modal" class="feedback-modal fixed inset-0 bg-black bg-opacity-60 items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl shadow-2xl p-8 max-w-lg w-full text-center">
+            <h3 class="text-3xl font-bold mb-2 text-slate-700">Time's Up!</h3>
+            <p class="text-lg mb-4">Great job, here's your final score:</p>
+            <p id="final-score" class="text-5xl font-extrabold text-blue-500 mb-6">0</p>
+            
+            <div class="border-t pt-6 mt-6 text-left">
+                <h4 class="text-xl font-bold mb-3 text-center">Next Steps & Resources</h4>
+                <p class="text-center text-slate-600 mb-4">Continue building your prompt engineering skills with these high-value resources:</p>
+                <ul class="space-y-3">
+                    <li><a href="https://www.deeplearning.ai/short-courses/chatgpt-prompt-engineering-for-developers/" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-semibold">» ChatGPT Prompt Engineering for Developers:</a><span class="text-slate-500"> A free, practical course from the experts at DeepLearning.AI.</span></li>
+                    <li><a href="https://www.promptingguide.ai/" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-semibold">» Prompting Guide:</a><span class="text-slate-500"> An exhaustive and up-to-date guide on all aspects of prompt engineering.</span></li>
+                    <li><a href="https://cookbook.openai.com/" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline font-semibold">» The OpenAI Cookbook:</a><span class="text-slate-500"> Practical examples and code snippets for working with the OpenAI API.</span></li>
+                </ul>
+            </div>
+
+            <button id="restart-button" class="mt-8 bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-lg text-lg transition-transform transform hover:scale-105">
+                Play Again
+            </button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const tasks = [
+                { text: "Translate 'good morning' into Spanish.", category: 'zero', explanation: "This is a common, direct translation task that the AI knows well, so no examples are needed (Zero-Shot)." },
+                { text: "What is the capital of France?", category: 'zero', explanation: "This is a simple factual recall question, perfect for a Zero-Shot prompt." },
+                { text: "Reformat this date from MM/DD/YYYY to 'Day, Month Date, Year'.", category: 'one', explanation: "This task is simple but requires a specific output format, making one example (One-Shot) ideal to show the desired structure." },
+                { text: "Write a product description in our brand's unique, witty tone.", category: 'few', explanation: "Learning a specific, nuanced writing style requires multiple examples to establish the pattern, making it a Few-Shot task." },
+                { text: "Summarize customer feedback into three specific categories: Price, Service, and Quality.", category: 'few', explanation: "This complex categorization requires several examples (Few-Shot) to teach the AI how to classify different types of feedback." },
+                { text: "Extract the main subject from this headline in a single word.", category: 'one', explanation: "A single example is enough to show the AI how to extract a specific piece of information and format it (One-Shot)." },
+                { text: "Write a short, professional email declining a meeting invitation.", category: 'zero', explanation: "This is a very common and generic task that LLMs can perform well with just a direct instruction (Zero-Shot)." },
+                { text: "Convert these technical notes into a simple summary for a non-technical audience.", category: 'few', explanation: "Transforming complex information into a simple style is a nuanced task that benefits from a few examples (Few-Shot) of the desired output." },
+                { text: "Classify this movie review's sentiment as Positive, Negative, or Neutral.", category: 'one', explanation: "Showing one example of a classified review is enough to set the format for this simple categorization task (One-Shot)." },
+                { text: "Write a short poem about space that follows an AABB rhyme scheme.", category: 'few', explanation: "This requires learning both a stylistic constraint (poem) and a structural pattern (AABB), which is best taught with a few examples (Few-Shot)." },
+                { text: "Explain the concept of supply and demand.", category: 'zero', explanation: "Explaining a common concept is a core capability of the LLM, requiring no examples (Zero-Shot)." },
+                { text: "Turn this statement into a question: 'The project is due tomorrow.'", category: 'one', explanation: "A single example is perfect for demonstrating a simple structural transformation like this (One-Shot)." }
+            ];
+
+            let shuffledTasks = [];
+            let incorrectTasks = [];
+            let currentTaskIndex = 0;
+            let score = 0;
+            let totalAnswered = 0;
+            let timer;
+            let timeLeft = 60;
+
+            const startScreen = document.getElementById('start-screen');
+            const mainGame = document.getElementById('main-game');
+            const startButton = document.getElementById('start-button');
+            const taskCard = document.getElementById('task-card');
+            const taskText = document.getElementById('task-text');
+            const buckets = document.querySelectorAll('.bucket');
+            const scoreDisplay = document.getElementById('score');
+            const timerDisplay = document.getElementById('timer');
+            const progressBar = document.getElementById('progress-bar');
+            const feedbackModal = document.getElementById('feedback-modal');
+            const feedbackTitle = document.getElementById('feedback-title');
+            const feedbackText = document.getElementById('feedback-text');
+            const feedbackClose = document.getElementById('feedback-close');
+            const gameOverModal = document.getElementById('game-over-modal');
+            const finalScoreDisplay = document.getElementById('final-score');
+            const restartButton = document.getElementById('restart-button');
+
+            function shuffleArray(array) {
+                return array.sort(() => Math.random() - 0.5);
+            }
+
+            function startGame() {
+                startScreen.style.display = 'none';
+                gameOverModal.classList.remove('show');
+                mainGame.style.display = 'block';
+
+                score = 0;
+                totalAnswered = 0;
+                currentTaskIndex = 0;
+                timeLeft = 60;
+                shuffledTasks = shuffleArray([...tasks]);
+                incorrectTasks = [];
+                
+                updateScore();
+                displayNextTask();
+                startTimer();
+            }
+
+            function startTimer() {
+                timerDisplay.textContent = timeLeft;
+                timer = setInterval(() => {
+                    timeLeft--;
+                    timerDisplay.textContent = timeLeft;
+                    if (timeLeft <= 0) {
+                        endGame();
+                    }
+                }, 1000);
+            }
+
+            function endGame() {
+                clearInterval(timer);
+                mainGame.style.display = 'none';
+                finalScoreDisplay.textContent = score;
+                gameOverModal.classList.add('show');
+            }
+
+            function displayNextTask() {
+                // Spaced Repetition: Every 3rd question, check if there's an incorrect one to retry
+                if (incorrectTasks.length > 0 && totalAnswered > 0 && totalAnswered % 3 === 0) {
+                    const taskToRetry = incorrectTasks.shift(); // Get the first incorrect task
+                    taskCard.dataset.category = taskToRetry.category;
+                    taskCard.dataset.explanation = taskToRetry.explanation;
+                    taskText.textContent = taskToRetry.text;
+                } else {
+                    if (currentTaskIndex >= shuffledTasks.length) {
+                        currentTaskIndex = 0; // Loop tasks if user is fast
+                        shuffledTasks = shuffleArray([...tasks]);
+                    }
+                    const task = shuffledTasks[currentTaskIndex];
+                    taskCard.dataset.category = task.category;
+                    taskCard.dataset.explanation = task.explanation;
+                    taskText.textContent = task.text;
+                    currentTaskIndex++;
+                }
+            }
+
+            function updateScore() {
+                scoreDisplay.textContent = score;
+                const accuracy = totalAnswered > 0 ? (score / totalAnswered) * 100 : 0;
+                progressBar.style.width = `${accuracy}%`;
+                progressBar.style.backgroundColor = accuracy < 50 ? '#ef4444' : '#22c55e';
+            }
+
+            function handleDrop(e) {
+                e.preventDefault();
+                const droppedBucket = e.currentTarget;
+                const droppedCategory = droppedBucket.dataset.category;
+                const correctCategory = taskCard.dataset.category;
+
+                droppedBucket.classList.remove('drag-over');
+                totalAnswered++;
+
+                if (droppedCategory === correctCategory) {
+                    score++;
+                    // Add a visual cue for correct answer
+                    droppedBucket.style.borderColor = '#22c55e';
+                    setTimeout(() => {
+                        droppedBucket.style.borderColor = '';
+                    }, 500);
+                    displayNextTask();
+                } else {
+                    const explanation = taskCard.dataset.explanation;
+                    const originalTask = {
+                        text: taskText.textContent,
+                        category: correctCategory,
+                        explanation: explanation
+                    };
+                    incorrectTasks.push(originalTask); // Add to retry queue
+                    showFeedback(explanation, correctCategory);
+                    
+                    // Add a visual cue for incorrect answer
+                    droppedBucket.style.borderColor = '#ef4444';
+                    setTimeout(() => {
+                        droppedBucket.style.borderColor = '';
+                    }, 500);
+                }
+                updateScore();
+            }
+
+            function showFeedback(explanation, correctCategory) {
+                const categoryNames = {zero: "Zero-Shot", one: "One-Shot", few: "Few-Shot"};
+                feedbackTitle.textContent = `That's a ${categoryNames[correctCategory]} task!`;
+                feedbackText.textContent = explanation;
+                feedbackModal.classList.add('show');
+            }
+
+            function hideFeedback() {
+                feedbackModal.classList.remove('show');
+                displayNextTask();
+            }
+
+            // Event Listeners
+            startButton.addEventListener('click', startGame);
+            restartButton.addEventListener('click', startGame);
+            feedbackClose.addEventListener('click', hideFeedback);
+
+            taskCard.addEventListener('dragstart', (e) => {
+                // For simplicity, we don't need to set data, as we read it from the element itself.
+                setTimeout(() => e.target.style.opacity = '0.5', 0);
+            });
+
+            taskCard.addEventListener('dragend', (e) => {
+                e.target.style.opacity = '1';
+            });
+
+            buckets.forEach(bucket => {
+                bucket.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    bucket.classList.add('drag-over');
+                });
+                bucket.addEventListener('dragleave', () => {
+                    bucket.classList.remove('drag-over');
+});
+                bucket.addEventListener('drop', handleDrop);
+            });
+        });
+    </script>
+</body>
+</html>
+
